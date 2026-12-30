@@ -81,3 +81,44 @@ async function checkWrappers(t, earlyExit) {
 
 test('quota timeouts stop Agy, Codex and Copilot behind live wrappers', t => checkWrappers(t, false));
 test('quota timeouts stop Agy, Codex and Copilot after the launcher exits', t => checkWrappers(t, true));
+
+test('Windows: background collector children do not allocate a console window', {
+  skip: process.platform !== 'win32',
+}, t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'quota-nowindow-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const agyMarker = path.join(home, 'agy-hwnd.txt');
+  const dockerMarker = path.join(home, 'docker-hwnd.txt');
+  const probe = (marker, output) => [
+    'Add-Type -Namespace Probe -Name Console -MemberDefinition \'[DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();\'',
+    `[IO.File]::WriteAllText('${marker.replaceAll("'", "''")}', [Probe.Console]::GetConsoleWindow().ToInt64().ToString())`,
+    `Write-Output '${output}'`,
+  ].join('; ');
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    HERDR_USAGE_AGY: JSON.stringify([ps, '-NoProfile', '-NonInteractive', '-Command', probe(agyMarker, '{"command":{"data":{"groups":[]}}}')]),
+    HERDR_USAGE_DOCKER: JSON.stringify([ps, '-NoProfile', '-NonInteractive', '-Command', probe(dockerMarker, '')]),
+  };
+  execFileSync(process.execPath, [collector, '--home', home, '--no-rg', '--no-state', '--agy-quota-network'], {
+    env,
+    timeout: 20000,
+    windowsHide: true,
+  });
+  assert.equal(fs.readFileSync(agyMarker, 'utf8').trim(), '0', 'quota CLI should not allocate a console window');
+  assert.equal(fs.readFileSync(dockerMarker, 'utf8').trim(), '0', 'docker helper should not allocate a console window');
+});
+
+test('collector passes windowsHide on every child_process spawn and sets CreateNoWindow in WINDOWS_QUOTA', () => {
+  const src = fs.readFileSync(collector, 'utf8');
+  assert.match(src, /\$start\.CreateNoWindow\s*=\s*\$true/);
+  for (const call of [
+    /spawnSync\('rg',[^\n]*windowsHide:\s*true/,
+    /spawn\('rg',[^\n]*windowsHide:\s*true/,
+    /spawn\(cmd,[^\n]*windowsHide:\s*true/,
+  ]) {
+    assert.match(src, call);
+  }
+});

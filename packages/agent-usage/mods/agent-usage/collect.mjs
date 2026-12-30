@@ -349,7 +349,7 @@ function scanFile(file, needles, onLine) {
 }
 
 function hasRg() {
-  try { return spawnSync('rg', ['--version'], { stdio: 'ignore' }).status === 0; } catch { return false; }
+  try { return spawnSync('rg', ['--version'], { stdio: 'ignore', windowsHide: true }).status === 0; } catch { return false; }
 }
 
 // ripgrep prefilter: onLine(file, line) for every matching line under roots.
@@ -358,7 +358,7 @@ function rgScan(roots, needles, onLine) {
     const args = ['--no-config', '-uu', '-a', '-F', '-H', '--null', '-N', '--no-heading', '--color', 'never', '-g', '*.jsonl'];
     for (const n of needles) args.push('-e', n);
     args.push('--', ...roots);
-    const rg = spawn('rg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const rg = spawn('rg', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let pending = [];
     let err = '';
     const line = (b, s, e) => {
@@ -838,6 +838,7 @@ public static void Enter() {
 [Usage.QuotaJob]::Enter()
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.UseShellExecute = $false
+$start.CreateNoWindow = $true
 $start.FileName = $env:HERDR_QUOTA_EXE
 $start.Arguments = $env:HERDR_QUOTA_ARGS
 $start.RedirectStandardOutput = $true
@@ -1751,7 +1752,7 @@ function dockerCommand() {
 function dockerRun(args, timeout, onData) {
   return new Promise((resolve) => {
     let child;
-    try { const [cmd, ...first] = dockerCommand(); child = spawn(cmd, [...first, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+    try { const [cmd, ...first] = dockerCommand(); child = spawn(cmd, [...first, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); } catch (e) {
       resolve({ code: null, out: Buffer.alloc(0), err: '', fail: e.code === 'ENOENT' ? 'absent' : String(e.message || e) });
       return;
     }
